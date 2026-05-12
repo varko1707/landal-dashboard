@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Дашборд продаж - Landal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #f8fafc; }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.98);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1), 0 4px 12px rgba(0,0,0,0.05);
+            border-radius: 16px;
+        }
+        .gradient-header {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #a855f7 100%);
+        }
+        .metric-card { transition: all 0.3s ease; }
+        .metric-card:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -8px rgba(0,0,0,0.15); }
+        .progress-track { background: #e2e8f0; border-radius: 999px; overflow: hidden; height: 10px; }
+        .progress-fill { height: 100%; border-radius: 999px; transition: width 1.5s cubic-bezier(0.4, 0, 0.2, 1); }
+        .progress-green { background: linear-gradient(90deg, #22c55e, #4ade80); }
+        .progress-yellow { background: linear-gradient(90deg, #eab308, #facc15); }
+        .progress-red { background: linear-gradient(90deg, #ef4444, #f87171); }
+        .employee-avatar {
+            width: 56px; height: 56px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: white; font-size: 1.3rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .rank-badge {
+            width: 32px; height: 32px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; font-size: 0.85rem; color: white;
+        }
+        .rank-1 { background: linear-gradient(135deg, #fbbf24, #f59e0b); box-shadow: 0 2px 8px rgba(251,191,36,0.4); }
+        .rank-2 { background: linear-gradient(135deg, #94a3b8, #64748b); box-shadow: 0 2px 8px rgba(148,163,184,0.4); }
+        .rank-3 { background: linear-gradient(135deg, #b45309, #92400e); box-shadow: 0 2px 8px rgba(180,83,9,0.4); }
+        .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .status-badge { padding: 3px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+        .chart-container { position: relative; height: 320px; }
+        .loading-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.98); display: flex;
+            align-items: center; justify-content: center; z-index: 9999;
+        }
+        .fade-in { animation: fadeIn 0.6s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        .kpi-value { font-size: 1.75rem; font-weight: 800; line-height: 1.2; }
+        .kpi-label { font-size: 0.75rem; color: #64748b; font-weight: 500; }
+        .kpi-plan { font-size: 0.8rem; color: #94a3b8; }
+        .leader-card { border: 2px solid #fbbf24; background: linear-gradient(135deg, #fffbeb, #ffffff); }
+        .worst-card { border: 2px solid #fca5a5; }
+        .data-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px; }
+        .data-row:nth-child(odd) { background: #f8fafc; }
+        .data-label { font-size: 0.8rem; color: #64748b; font-weight: 500; }
+        .data-value { font-size: 0.95rem; font-weight: 700; color: #1e293b; }
+        .data-percent { font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+        .pct-green { background: #dcfce7; color: #166534; }
+        .pct-yellow { background: #fef9c3; color: #854d0e; }
+        .pct-red { background: #fee2e2; color: #991b1b; }
+    </style>
+<base target="_blank">
+</head>
+<body class="min-h-screen">
+
+    <div id="loading" class="loading-overlay">
+        <div class="text-center">
+            <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-indigo-600 mx-auto mb-4"></div>
+            <p class="text-gray-600 font-medium" id="loadingText">Загрузка данных...</p>
+        </div>
+    </div>
+
+    <header class="gradient-header text-white shadow-lg">
+        <div class="container mx-auto px-6 py-5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="bg-white/20 p-3 rounded-xl backdrop-blur"><i class="fas fa-chart-line text-2xl"></i></div>
+                    <div>
+                        <h1 class="text-2xl font-bold">Дашборд продаж</h1>
+                        <p class="text-indigo-100 text-sm">Landal • Прямые продажи • <span id="currentDate"></span></p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-2 bg-white/15 px-4 py-2 rounded-full backdrop-blur">
+                        <div class="pulse-dot"></div><span class="text-sm font-medium">Автообновление</span>
+                    </div>
+                    <button onclick="refreshData()" class="bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition flex items-center gap-2 backdrop-blur">
+                        <i class="fas fa-sync-alt" id="refreshIcon"></i><span>Обновить</span>
+                    </button>
+                    <div class="text-right">
+                        <p class="text-xs text-indigo-200">Обновлено</p>
+                        <p id="lastUpdate" class="font-mono font-bold text-sm">--:--</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-6 py-8">
+
+        <!-- Settings Panel -->
+        <div class="glass-card p-5 mb-8">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                    <i class="fas fa-cog text-indigo-600"></i>Настройки подключения
+                </h2>
+                <button onclick="toggleSettings()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-chevron-down" id="settingsIcon"></i></button>
+            </div>
+            <div id="settingsPanel">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-medium text-gray-500 mb-1">URL Google Apps Script:</label>
+                        <input type="text" id="sheetUrl" placeholder="https://script.google.com/macros/s/.../exec" 
+                            class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-sm">
+                    </div>
+                    <div class="flex items-end gap-2">
+                        <button onclick="saveSettings()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition font-medium text-sm flex-1">
+                            <i class="fas fa-save mr-1"></i>Сохранить
+                        </button>
+                        <button onclick="testConnection()" class="bg-blue-50 text-blue-600 px-3 py-2 rounded-lg hover:bg-blue-100 transition text-sm">
+                            <i class="fas fa-plug"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="flex gap-2 mt-3">
+                    <button onclick="loadDemoData()" class="bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg hover:bg-gray-200 transition text-xs">
+                        Демо-данные
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ====== ОБЩИЕ KPI С ПЛАН/ФАКТ И ПРОГРЕСС-БАРАМИ ====== -->
+        <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <i class="fas fa-bullseye text-indigo-600"></i>Общие показатели отдела
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-10" id="kpiCards">
+            <!-- Generated dynamically -->
+        </div>
+
+        <!-- ====== РЕЙТИНГ СОТРУДНИКОВ ====== -->
+        <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <i class="fas fa-trophy text-amber-500"></i>Рейтинг сотрудников
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10" id="ratingCards">
+            <!-- Generated dynamically -->
+        </div>
+
+        <!-- ====== ГРАФИКИ ====== -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-10">
+            <div class="glass-card p-6">
+                <h3 class="text-base font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <i class="fas fa-chart-bar text-indigo-600"></i>Сравнение по ключевым показателям
+                </h3>
+                <div class="chart-container"><canvas id="employeeChart"></canvas></div>
+            </div>
+            <div class="glass-card p-6">
+                <h3 class="text-base font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <i class="fas fa-filter text-indigo-600"></i>Воронка продаж
+                </h3>
+                <div class="chart-container"><canvas id="funnelChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
+            <div class="glass-card p-6 lg:col-span-2">
+                <h3 class="text-base font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <i class="fas fa-percentage text-indigo-600"></i>Выполнение плана по сотрудникам
+                </h3>
+                <div class="chart-container"><canvas id="planChart"></canvas></div>
+            </div>
+            <div class="glass-card p-6">
+                <h3 class="text-base font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <i class="fas fa-pie-chart text-indigo-600"></i>Распределение маржи
+                </h3>
+                <div class="chart-container"><canvas id="marginChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- ====== КАРТОЧКИ СОТРУДНИКОВ ====== -->
+        <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <i class="fas fa-users text-indigo-600"></i>Детальная статистика по сотрудникам
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="employeeCards">
+            <!-- Generated dynamically -->
+        </div>
+
+    </main>
+
+    <script>
+        // ==================== CONFIG ====================
+        const EMPLOYEE_COUNT = 3;
+        let currentData = null;
+        let charts = {};
+
+        const demoData = {
+            headers: ['Метрика', 'План', 'Савин', 'Штреммель', 'Маркданова'],
+            rows: [
+                ['Всего лидов в базе', 200, 240, 79, 144],
+                ['Горячие и Теплые лиды', 154, 3, 22, 29],
+                ['Сделки кол-во', 26, 3, 2, 0],
+                ['CR из горячих и теплых в сделку, %', '17%', '100%', '9%', '0%'],
+                ['Назначено замеров', 30, 2, 6, 2],
+                ['Выполнено замеров', 28, 1, 5, 2],
+                ['CR замеры, %', '93%', '50%', '83%', '100%'],
+                ['Сумма сделок', 4167380, 419600, 221500, '0 ₽'],
+                ['Маржа', 875150, 69757, 44426, '0 ₽'],
+                ['% маржинальности', '21%', '16,60%', '20,10%', '0'],
+                ['Средний чек', 160284, 139867, 110750, 0]
+            ]
+        };
+
+        // ==================== UTILS ====================
+        function parseNumber(value) {
+            if (typeof value === 'number') return value;
+            if (!value) return 0;
+            return parseFloat(value.toString().replace(/[₽\s,%]/g, '').replace(',', '.')) || 0;
+        }
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('ru-RU').format(Math.round(value)) + ' ₽';
+        }
+        function formatNumber(value) {
+            return new Intl.NumberFormat('ru-RU').format(Math.round(value));
+        }
+        function getProgressColor(percent) {
+            if (percent >= 100) return 'progress-green';
+            if (percent >= 50) return 'progress-yellow';
+            return 'progress-red';
+        }
+        function getPercentBadge(percent) {
+            if (percent >= 100) return 'pct-green';
+            if (percent >= 50) return 'pct-yellow';
+            return 'pct-red';
+        }
+        function getEmployeeColor(idx) {
+            return ['#6366f1', '#10b981', '#f59e0b'][idx];
+        }
+        function getEmployeeGradient(idx) {
+            return [['#6366f1', '#8b5cf6'], ['#10b981', '#34d399'], ['#f59e0b', '#fbbf24']][idx];
+        }
+
+        // ==================== DATA LOADING ====================
+        async function loadData(force = false) {
+            const url = localStorage.getItem('sheetUrl') || '';
+            document.getElementById('sheetUrl').value = url;
+            document.getElementById('currentDate').textContent = new Date().toLocaleDateString('ru-RU');
+
+            if (!url) { loadDemoData(); return; }
+
+            try {
+                const res = await fetch(url + '?t=' + Date.now(), { method: 'GET', mode: 'cors' });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const text = await res.text();
+                if (text.length < 50 || text.includes('ERROR:')) throw new Error('Invalid data');
+                currentData = parseCSV(text);
+                document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('ru-RU');
+                updateDashboard();
+                document.getElementById('loading').style.display = 'none';
+            } catch (e) {
+                console.error(e);
+                loadDemoData();
+            }
+        }
+
+        function parseCSV(text) {
+            const lines = text.trim().split('\n');
+            const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim());
+            const rows = lines.slice(1).map(line => {
+                const values = []; let current = ''; let inQuotes = false;
+                for (let i = 0; i < line.length; i++) {
+                    const char = line[i], next = line[i+1];
+                    if (char === '"') {
+                        if (inQuotes && next === '"') { current += '"'; i++; }
+                        else inQuotes = !inQuotes;
+                    } else if (char === ',' && !inQuotes) { values.push(current.trim()); current = ''; }
+                    else current += char;
+                }
+                values.push(current.trim());
+                return values.map(v => v.replace(/^"|"$/g, ''));
+            }).filter(r => r.some(c => c !== ''));
+            return { headers, rows };
+        }
+
+        function loadDemoData() {
+            currentData = JSON.parse(JSON.stringify(demoData));
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('ru-RU') + ' (демо)';
+            updateDashboard();
+        }
+
+        function saveSettings() {
+            const url = document.getElementById('sheetUrl').value.trim();
+            if (!url) return;
+            localStorage.setItem('sheetUrl', url);
+            loadData(true);
+        }
+
+        async function testConnection() {
+            const url = document.getElementById('sheetUrl').value.trim();
+            if (!url) return;
+            try {
+                const res = await fetch(url + '?t=' + Date.now());
+                const text = await res.text();
+                alert(res.ok && text.length > 50 ? '✅ Связь есть!' : '❌ Ошибка: ' + text.substring(0, 100));
+            } catch (e) { alert('❌ Нет связи: ' + e.message); }
+        }
+
+        function refreshData() {
+            const icon = document.getElementById('refreshIcon');
+            icon.classList.add('fa-spin');
+            document.getElementById('loading').style.display = 'flex';
+            setTimeout(() => loadData(true).finally(() => icon.classList.remove('fa-spin')), 300);
+        }
+
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            const icon = document.getElementById('settingsIcon');
+            panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+            icon.classList.toggle('fa-chevron-down');
+            icon.classList.toggle('fa-chevron-up');
+        }
+
+        // ==================== BUILD DASHBOARD ====================
+        function updateDashboard() {
+            if (!currentData) return;
+            const { headers, rows } = currentData;
+            const employees = headers.slice(2);
+
+            updateKPICards(rows, employees);
+            updateRatingCards(rows, employees);
+            updateEmployeeChart(rows, employees);
+            updateFunnelChart(rows, employees);
+            updatePlanChart(rows, employees);
+            updateMarginChart(rows, employees);
+            updateEmployeeCards(rows, employees);
+        }
+
+        // ====== ОБЩИЕ KPI С ПЛАН/ФАКТ ======
+        function updateKPICards(rows, employees) {
+            const metrics = [
+                { key: 'Всего лидов', icon: 'fa-users', color: 'blue', row: rows.find(r => r[0].includes('Всего лидов')) },
+                { key: 'Горячие/Тёплые', icon: 'fa-fire', color: 'orange', row: rows.find(r => r[0].includes('Горячие')) },
+                { key: 'Сделки', icon: 'fa-handshake', color: 'green', row: rows.find(r => r[0].includes('Сделки кол')) },
+                { key: 'Сумма сделок', icon: 'fa-ruble-sign', color: 'purple', row: rows.find(r => r[0].includes('Сумма сделок')), isCurrency: true },
+                { key: 'Маржа', icon: 'fa-coins', color: 'indigo', row: rows.find(r => r[0].includes('Маржа') && !r[0].includes('%')), isCurrency: true },
+                { key: 'Замеры выполнено', icon: 'fa-ruler-combined', color: 'teal', row: rows.find(r => r[0].includes('Выполнено замеров')) }
+            ];
+
+            const container = document.getElementById('kpiCards');
+            container.innerHTML = '';
+
+            metrics.forEach((m, idx) => {
+                if (!m.row) return;
+                const plan = parseNumber(m.row[1]) * EMPLOYEE_COUNT;
+                const fact = employees.reduce((sum, _, i) => sum + parseNumber(m.row[i + 2]), 0);
+                const percent = plan > 0 ? (fact / plan * 100) : 0;
+                const progressClass = getProgressColor(percent);
+                const badgeClass = getPercentBadge(percent);
+                const displayFact = m.isCurrency ? formatCurrency(fact) : formatNumber(fact);
+                const displayPlan = m.isCurrency ? formatCurrency(plan) : formatNumber(plan);
+
+                const card = document.createElement('div');
+                card.className = 'metric-card glass-card p-5 fade-in';
+                card.style.animationDelay = `${idx * 0.1}s`;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between mb-3">
+                        <div class="bg-${m.color}-100 p-2.5 rounded-xl">
+                            <i class="fas ${m.icon} text-${m.color}-600 text-lg"></i>
+                        </div>
+                        <span class="data-percent ${badgeClass}">${percent.toFixed(1)}%</span>
+                    </div>
+                    <div class="mb-1">
+                        <span class="kpi-label">${m.key}</span>
+                    </div>
+                    <div class="flex items-baseline gap-2 mb-3">
+                        <span class="kpi-value text-gray-900">${displayFact}</span>
+                        <span class="kpi-plan">/ ${displayPlan}</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill ${progressClass}" style="width: ${Math.min(percent, 100)}%"></div>
+                    </div>
+                    <div class="flex justify-between mt-2 text-xs">
+                        <span class="text-gray-400">План: ${displayPlan}</span>
+                        <span class="font-semibold ${percent >= 100 ? 'text-green-600' : percent >= 50 ? 'text-yellow-600' : 'text-red-600'}">
+                            ${fact >= plan ? '✓ Выполнен' : 'В процессе'}
+                        </span>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // ====== РЕЙТИНГ ======
+        function updateRatingCards(rows, employees) {
+            const measuresRow = rows.find(r => r[0].includes('Назначено замеров'));
+            const revenueRow = rows.find(r => r[0].includes('Сумма сделок'));
+            const marginRow = rows.find(r => r[0].includes('Маржа') && !r[0].includes('%'));
+
+            const byMeasures = employees.map((name, i) => ({ name, value: parseNumber(measuresRow?.[i+2]), idx: i })).sort((a,b) => b.value - a.value);
+            const byRevenue = employees.map((name, i) => ({ name, value: parseNumber(revenueRow?.[i+2]), idx: i })).sort((a,b) => b.value - a.value);
+            const byMargin = employees.map((name, i) => ({ name, value: parseNumber(marginRow?.[i+2]), idx: i })).sort((a,b) => b.value - a.value);
+
+            const categories = [
+                { title: 'По замерам', icon: 'fa-ruler-combined', data: byMeasures, suffix: ' замеров' },
+                { title: 'По продажам', icon: 'fa-ruble-sign', data: byRevenue, suffix: ' ₽', isCurrency: true },
+                { title: 'По марже', icon: 'fa-coins', data: byMargin, suffix: ' ₽', isCurrency: true }
+            ];
+
+            const container = document.getElementById('ratingCards');
+            container.innerHTML = '';
+
+            categories.forEach((cat, cidx) => {
+                const card = document.createElement('div');
+                card.className = 'glass-card p-5 fade-in';
+                card.style.animationDelay = `${cidx * 0.15}s`;
+
+                let html = `
+                    <h3 class="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
+                        <i class="fas ${cat.icon} text-indigo-500"></i>${cat.title}
+                    </h3>
+                    <div class="space-y-3">
+                `;
+
+                cat.data.forEach((item, rank) => {
+                    const gradient = getEmployeeGradient(item.idx);
+                    const isLeader = rank === 0;
+                    const displayValue = cat.isCurrency ? formatCurrency(item.value) : item.value + cat.suffix;
+
+                    html += `
+                        <div class="flex items-center gap-3 p-3 rounded-xl ${isLeader ? 'leader-card' : 'bg-gray-50'}">
+                            <div class="rank-badge ${rank === 0 ? 'rank-1' : rank === 1 ? 'rank-2' : 'rank-3'}">${rank + 1}</div>
+                            <div class="employee-avatar flex-shrink-0" style="background: linear-gradient(135deg, ${gradient[0]}, ${gradient[1]}); width: 40px; height: 40px; font-size: 1rem;">
+                                ${item.name.charAt(0)}
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="font-bold text-gray-800 text-sm truncate">${item.name}</div>
+                                <div class="text-xs text-gray-500">${displayValue}</div>
+                            </div>
+                            ${isLeader ? '<i class="fas fa-crown text-amber-400 text-lg"></i>' : ''}
+                        </div>
+                    `;
+                });
+
+                html += '</div>';
+                card.innerHTML = html;
+                container.appendChild(card);
+            });
+        }
+
+        // ====== ГРАФИКИ ======
+        function updateEmployeeChart(rows, employees) {
+            const hotRow = rows.find(r => r[0].includes('Горячие'));
+            const measuresRow = rows.find(r => r[0].includes('Выполнено замеров'));
+            const dealsRow = rows.find(r => r[0].includes('Сделки кол'));
+            const revenueRow = rows.find(r => r[0].includes('Сумма сделок'));
+
+            const hot = employees.map((_, i) => parseNumber(hotRow?.[i+2]));
+            const measures = employees.map((_, i) => parseNumber(measuresRow?.[i+2]));
+            const deals = employees.map((_, i) => parseNumber(dealsRow?.[i+2]));
+            const revenue = employees.map((_, i) => parseNumber(revenueRow?.[i+2]) / 1000);
+
+            const ctx = document.getElementById('employeeChart').getContext('2d');
+            if (charts.employee) charts.employee.destroy();
+
+            charts.employee = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: employees,
+                    datasets: [
+                        { label: 'Горячие/Тёплые', data: hot, backgroundColor: 'rgba(245, 158, 11, 0.8)', borderColor: '#f59e0b', borderWidth: 2, borderRadius: 6 },
+                        { label: 'Замеры', data: measures, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderColor: '#10b981', borderWidth: 2, borderRadius: 6 },
+                        { label: 'Сделки', data: deals, backgroundColor: 'rgba(99, 102, 241, 0.8)', borderColor: '#6366f1', borderWidth: 2, borderRadius: 6 },
+                        { label: 'Выручка (тыс.₽)', data: revenue, backgroundColor: 'rgba(168, 85, 247, 0.8)', borderColor: '#a855f7', borderWidth: 2, borderRadius: 6, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 15 } } },
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'Количество' } },
+                        y1: { beginAtZero: true, position: 'right', title: { display: true, text: 'Тыс. ₽' }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+        }
+
+        function updateFunnelChart(rows, employees) {
+            const hotRow = rows.find(r => r[0].includes('Горячие'));
+            const measuresRow = rows.find(r => r[0].includes('Выполнено замеров'));
+            const dealsRow = rows.find(r => r[0].includes('Сделки кол'));
+
+            const totals = [
+                employees.reduce((s, _, i) => s + parseNumber(hotRow?.[i+2]), 0),
+                employees.reduce((s, _, i) => s + parseNumber(measuresRow?.[i+2]), 0),
+                employees.reduce((s, _, i) => s + parseNumber(dealsRow?.[i+2]), 0)
+            ];
+
+            const ctx = document.getElementById('funnelChart').getContext('2d');
+            if (charts.funnel) charts.funnel.destroy();
+
+            charts.funnel = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Горячие/Тёплые', 'Выполнено замеров', 'Сделки'],
+                    datasets: [{
+                        data: totals,
+                        backgroundColor: ['rgba(245, 158, 11, 0.85)', 'rgba(16, 185, 129, 0.85)', 'rgba(99, 102, 241, 0.85)'],
+                        borderColor: ['#f59e0b', '#10b981', '#6366f1'],
+                        borderWidth: 2, borderRadius: 10
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => {
+                                    const val = ctx.parsed.x;
+                                    const idx = ctx.dataIndex;
+                                    let label = `Количество: ${val}`;
+                                    if (idx > 0 && totals[idx-1] > 0) {
+                                        label += ` (конверсия: ${(val/totals[idx-1]*100).toFixed(1)}%)`;
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    },
+                    scales: { x: { beginAtZero: true } }
+                }
+            });
+        }
+
+        function updatePlanChart(rows, employees) {
+            const leadsRow = rows.find(r => r[0].includes('Всего лидов'));
+            const hotRow = rows.find(r => r[0].includes('Горячие'));
+            const measuresRow = rows.find(r => r[0].includes('Выполнено замеров'));
+            const dealsRow = rows.find(r => r[0].includes('Сделки кол'));
+            const revenueRow = rows.find(r => r[0].includes('Сумма сделок'));
+
+            const plans = {
+                leads: parseNumber(leadsRow?.[1]),
+                hot: parseNumber(hotRow?.[1]),
+                measures: parseNumber(measuresRow?.[1]),
+                deals: parseNumber(dealsRow?.[1]),
+                revenue: parseNumber(revenueRow?.[1])
+            };
+
+            const datasets = employees.map((emp, i) => {
+                const color = getEmployeeColor(i);
+                return {
+                    label: emp,
+                    data: [
+                        plans.leads > 0 ? (parseNumber(leadsRow?.[i+2]) / plans.leads * 100) : 0,
+                        plans.hot > 0 ? (parseNumber(hotRow?.[i+2]) / plans.hot * 100) : 0,
+                        plans.measures > 0 ? (parseNumber(measuresRow?.[i+2]) / plans.measures * 100) : 0,
+                        plans.deals > 0 ? (parseNumber(dealsRow?.[i+2]) / plans.deals * 100) : 0,
+                        plans.revenue > 0 ? (parseNumber(revenueRow?.[i+2]) / plans.revenue * 100) : 0
+                    ],
+                    backgroundColor: color + '80',
+                    borderColor: color,
+                    borderWidth: 2,
+                    borderRadius: 6
+                };
+            });
+
+            const ctx = document.getElementById('planChart').getContext('2d');
+            if (charts.plan) charts.plan.destroy();
+
+            charts.plan = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Лиды', 'Горячие/Тёплые', 'Замеры', 'Сделки', 'Выручка'],
+                    datasets
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top' },
+                        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%` } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, max: 120, title: { display: true, text: '% выполнения личного плана' } }
+                    }
+                }
+            });
+        }
+
+        function updateMarginChart(rows, employees) {
+            const marginRow = rows.find(r => r[0].includes('Маржа') && !r[0].includes('%'));
+            const margins = employees.map((_, i) => parseNumber(marginRow?.[i+2]));
+
+            const ctx = document.getElementById('marginChart').getContext('2d');
+            if (charts.margin) charts.margin.destroy();
+
+            charts.margin = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: employees,
+                    datasets: [{
+                        data: margins,
+                        backgroundColor: ['rgba(99,102,241,0.8)', 'rgba(16,185,129,0.8)', 'rgba(245,158,11,0.8)'],
+                        borderColor: ['#6366f1', '#10b981', '#f59e0b'],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => {
+                                    const total = margins.reduce((a,b) => a+b, 0);
+                                    const pct = total > 0 ? (ctx.parsed / total * 100).toFixed(1) : 0;
+                                    return `${ctx.label}: ${formatCurrency(ctx.parsed)} (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ====== КАРТОЧКИ СОТРУДНИКОВ ======
+        function updateEmployeeCards(rows, employees) {
+            const container = document.getElementById('employeeCards');
+            container.innerHTML = '';
+
+            // Собираем данные
+            const data = employees.map((name, i) => {
+                const hot = parseNumber(rows.find(r => r[0].includes('Горячие'))?.[i+2]);
+                const measuresPlanned = parseNumber(rows.find(r => r[0].includes('Назначено замеров'))?.[i+2]);
+                const measuresDone = parseNumber(rows.find(r => r[0].includes('Выполнено замеров'))?.[i+2]);
+                const deals = parseNumber(rows.find(r => r[0].includes('Сделки кол'))?.[i+2]);
+                const revenue = parseNumber(rows.find(r => r[0].includes('Сумма сделок'))?.[i+2]);
+                const margin = parseNumber(rows.find(r => r[0].includes('Маржа') && !r[0].includes('%'))?.[i+2]);
+                const marginPct = parseNumber(rows.find(r => r[0].includes('% маржинальности'))?.[i+2]);
+                const avgCheck = parseNumber(rows.find(r => r[0].includes('Средний чек'))?.[i+2]);
+
+                const crFromHot = hot > 0 ? (deals / hot * 100) : 0;
+                const crFromMeasures = measuresDone > 0 ? (deals / measuresDone * 100) : 0;
+                const crMeasures = measuresPlanned > 0 ? (measuresDone / measuresPlanned * 100) : 0;
+
+                return {
+                    name, hot, measuresPlanned, measuresDone, deals, revenue, margin, marginPct, avgCheck,
+                    crFromHot, crFromMeasures, crMeasures, idx: i
+                };
+            });
+
+            // Определяем лидера и худшего по сумме продаж
+            const sortedByRevenue = [...data].sort((a,b) => b.revenue - a.revenue);
+            const leaderIdx = sortedByRevenue[0]?.idx;
+            const worstIdx = sortedByRevenue[sortedByRevenue.length - 1]?.idx;
+
+            data.forEach(emp => {
+                const color = getEmployeeColor(emp.idx);
+                const gradient = getEmployeeGradient(emp.idx);
+                const isLeader = emp.idx === leaderIdx;
+                const isWorst = emp.idx === worstIdx;
+
+                const card = document.createElement('div');
+                card.className = `glass-card p-6 fade-in ${isLeader ? 'leader-card' : isWorst ? 'worst-card' : ''}`;
+                card.style.animationDelay = `${emp.idx * 0.12}s`;
+
+                card.innerHTML = `
+                    <div class="flex items-center gap-4 mb-5">
+                        <div class="employee-avatar" style="background: linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})">
+                            ${emp.name.charAt(0)}
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-gray-900 text-lg">${emp.name}</h4>
+                                ${isLeader ? '<i class="fas fa-crown text-amber-400" title="Лидер по продажам"></i>' : ''}
+                            </div>
+                            <div class="flex gap-2 mt-1">
+                                <span class="status-badge" style="background: ${color}15; color: ${color}">
+                                    ${emp.deals > 0 ? '✓ Активен' : '⚡ В работе'}
+                                </span>
+                                ${isWorst ? '<span class="status-badge" style="background: #fee2e2; color: #dc2626">Требует внимания</span>' : ''}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ВХОДЯЩИЕ ЛИДЫ -->
+                    <div class="mb-4">
+                        <div class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Входящие лиды</div>
+                        <div class="data-row">
+                            <span class="data-label">Горячие и тёплые</span>
+                            <span class="data-value">${emp.hot} <span class="text-xs text-gray-400">лидов</span></span>
+                        </div>
+                    </div>
+
+                    <!-- ЗАМЕРЫ -->
+                    <div class="mb-4">
+                        <div class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Замеры</div>
+                        <div class="data-row">
+                            <span class="data-label">Назначено</span>
+                            <span class="data-value">${emp.measuresPlanned}</span>
+                        </div>
+                        <div class="data-row">
+                            <span class="data-label">Выполнено</span>
+                            <span class="data-value">${emp.measuresDone} <span class="data-percent ${getPercentBadge(emp.crMeasures)}">${emp.crMeasures.toFixed(0)}%</span></span>
+                        </div>
+                        <div class="progress-track mt-2">
+                            <div class="progress-fill ${getProgressColor(emp.crMeasures)}" style="width: ${Math.min(emp.crMeasures, 100)}%"></div>
+                        </div>
+                    </div>
+
+                    <!-- СДЕЛКИ -->
+                    <div class="mb-4">
+                        <div class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Сделки</div>
+                        <div class="data-row">
+                            <span class="data-label">Количество</span>
+                            <span class="data-value">${emp.deals}</span>
+                        </div>
+                        <div class="data-row">
+                            <span class="data-label">CR от горячих/тёплых</span>
+                            <span class="data-value">${emp.crFromHot.toFixed(1)}% <span class="text-xs text-gray-400">(${emp.deals}/${emp.hot})</span></span>
+                        </div>
+                        <div class="data-row">
+                            <span class="data-label">CR от замеров</span>
+                            <span class="data-value">${emp.crFromMeasures.toFixed(1)}% <span class="text-xs text-gray-400">(${emp.deals}/${emp.measuresDone})</span></span>
+                        </div>
+                    </div>
+
+                    <!-- ФИНАНСЫ -->
+                    <div class="mb-4">
+                        <div class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Финансы</div>
+                        <div class="data-row">
+                            <span class="data-label">Сумма продаж</span>
+                            <span class="data-value" style="color: ${color}">${formatCurrency(emp.revenue)}</span>
+                        </div>
+                        <div class="data-row">
+                            <span class="data-label">Маржа</span>
+                            <span class="data-value">${formatCurrency(emp.margin)} <span class="data-percent ${getPercentBadge(emp.marginPct)}">${emp.marginPct.toFixed(1)}%</span></span>
+                        </div>
+                        <div class="data-row">
+                            <span class="data-label">Средний чек</span>
+                            <span class="data-value">${formatCurrency(emp.avgCheck)}</span>
+                        </div>
+                    </div>
+
+                    <!-- ИТОГОВЫЙ ПРОГРЕСС -->
+                    <div class="mt-5 pt-4 border-t border-gray-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-sm font-medium text-gray-600">Вклад в общую выручку</span>
+                            <span class="text-sm font-bold" style="color: ${color}">
+                                ${(() => {
+                                    const totalRev = data.reduce((s,d) => s + d.revenue, 0);
+                                    return totalRev > 0 ? (emp.revenue / totalRev * 100).toFixed(1) + '%' : '0%';
+                                })()}
+                            </span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill ${getProgressColor((() => {
+                                const totalRev = data.reduce((s,d) => s + d.revenue, 0);
+                                return totalRev > 0 ? (emp.revenue / totalRev * 100) : 0;
+                            })())}" style="width: ${(() => {
+                                const totalRev = data.reduce((s,d) => s + d.revenue, 0);
+                                return Math.min(totalRev > 0 ? (emp.revenue / totalRev * 100) : 0, 100);
+                            })()}%"></div>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // ==================== INIT ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            setInterval(() => refreshData(), 300000);
+        });
+    </script>
+</body>
+</html>
